@@ -3,7 +3,7 @@
 A web-based timetable management system with admin, teacher, and student roles.  
 Runs fully in the browser using `localStorage` — no server required for the live demo.
 
-**🔗 Live Demo:** https://srinathms23.github.io/Timetable-System/
+**🔗 Live Demo:** https://college-timetable-assistant.ai.studio/
 
 ---
 
@@ -110,7 +110,7 @@ Timetable-System/
     ├── seed.js         # Seeds demo users with bcrypt hashes
     └── package.json
 ```
-
+  srinath
 ---
 
 ## Tech stack
