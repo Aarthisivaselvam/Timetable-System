@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Timetable — Timetable System</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ── Top bar ── -->
+  <header class="topbar">
+    <div class="brand">📚 Timetable System</div>
+    <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-expanded="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <line x1="3" y1="6"  x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav" aria-label="Main navigation">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="timetable.html" class="active">Timetable</a>
+      <a href="#" id="logoutBtn">Logout</a>
+    </nav>
+  </header>
+
+  <!-- ── Page content ── -->
+  <main class="content" aria-label="Weekly Timetable">
+
+    <div class="page-header">
+      <h2>Weekly Timetable</h2>
+      <!-- Add button shown only for admin — toggled by JS -->
+      <button id="addBtn" class="btn btn-primary" hidden>+ Add Class</button>
+    </div>
+
+    <!-- Filter bar -->
+    <div class="filter-bar" aria-label="Filter timetable">
+      <select id="filterDay" aria-label="Filter by day">
+        <option value="">All Days</option>
+        <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+        <option>Thursday</option><option>Friday</option><option>Saturday</option>
+      </select>
+      <input type="search" id="filterSearch" placeholder="Search subject or teacher…"
+             aria-label="Search subject or teacher" style="min-width:200px;">
+    </div>
+
+    <!-- Table -->
+    <div class="table-wrapper">
+      <table class="timetable-table" id="timetableTable" aria-label="Timetable entries">
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">Time</th>
+            <th scope="col">Subject</th>
+            <th scope="col">Teacher</th>
+            <th scope="col">Room</th>
+            <th scope="col" id="actionsCol" hidden>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="timetableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Empty state (shown when no rows match) -->
+    <div id="emptyState" class="empty-state" hidden>
+      <div class="empty-icon">🗓️</div>
+      <p id="emptyMsg">No classes found.</p>
+    </div>
+
+  </main>
+</div>
+
+<!-- ── Add / Edit Modal ── -->
+<div id="modalOverlay" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <h3 id="modalTitle">Add Class</h3>
+    <form id="entryForm" novalidate>
+      <input type="hidden" id="entryId">
+
+      <div class="form-group">
+        <label for="fSubject">Subject</label>
+        <input type="text" id="fSubject" required placeholder="e.g. Mathematics">
+      </div>
+      <div class="form-group">
+        <label for="fTeacher">Teacher</label>
+        <input type="text" id="fTeacher" required placeholder="e.g. Mr. Sharma">
+      </div>
+      <div class="form-group">
+        <label for="fDay">Day</label>
+        <select id="fDay">
+          <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+          <option>Thursday</option><option>Friday</option><option>Saturday</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fStart">Start Time</label>
+          <input type="time" id="fStart" required>
+        </div>
+        <div class="form-group">
+          <label for="fEnd">End Time</label>
+          <input type="time" id="fEnd" required>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="fRoom">Room <span style="font-weight:400;text-transform:none;">(optional)</span></label>
+        <input type="text" id="fRoom" placeholder="e.g. 101">
+      </div>
+
+      <div id="formAlert" class="alert alert-error" role="alert" aria-live="polite"></div>
+
+      <div class="modal-footer">
+        <button type="button" id="cancelBtn" class="btn btn-secondary">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="saveBtn">
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span class="btn-label">Save</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+<script src="script.js"></script>
+<script>
+  // ── Auth guard ────────────────────────────────────────────────────────────
+  const user = TimetableAPI.getCurrentUser();
+  if (!user) { window.location.replace('login.html'); }
+
+  const isAdmin = user?.userType === 'admin';
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function escHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function toast(msg, type = 'info') {
+    const tc = document.getElementById('toastContainer');
+    const t  = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = msg;
+    tc.appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  function dayClass(day) {
+    return (day || '').toLowerCase().replace(/\s+/g, '');
+  }
+
+  // ── Mobile nav toggle ─────────────────────────────────────────────────────
+  const navToggle = document.getElementById('navToggle');
+  const topnav    = document.getElementById('topnav');
+  navToggle.addEventListener('click', () => {
+    const open = topnav.classList.toggle('open');
+    navToggle.setAttribute('aria-expanded', String(open));
+  });
+
+  // ── Logout ────────────────────────────────────────────────────────────────
+  document.getElementById('logoutBtn').addEventListener('click', (e) => {
+    e.preventDefault();
+    TimetableAPI.logout();
+    window.location.href = 'login.html';
+  });
+
+  // ── Admin-only elements ───────────────────────────────────────────────────
+  if (isAdmin) {
+    document.getElementById('addBtn').hidden      = false;
+    document.getElementById('actionsCol').hidden  = false;
+  }
+
+  // ── State ─────────────────────────────────────────────────────────────────
+  const DAY_ORDER = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  let allEntries  = [];
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  function render() {
+    const dayFilter  = document.getElementById('filterDay').value;
+    const textFilter = document.getElementById('filterSearch').value.toLowerCase().trim();
+
+    let entries = allEntries
+      .filter(e => !dayFilter  || e.day === dayFilter)
+      .filter(e => !textFilter ||
+        (e.subject || '').toLowerCase().includes(textFilter) ||
+        (e.teacher || '').toLowerCase().includes(textFilter)
+      )
+      .sort((a, b) => {
+        const d = DAY_ORDER.indexOf(a.day) - DAY_ORDER.indexOf(b.day);
+        return d !== 0 ? d : a.start.localeCompare(b.start);
+      });
+
+    const tbody      = document.getElementById('timetableBody');
+    const emptyState = document.getElementById('emptyState');
+    const emptyMsg   = document.getElementById('emptyMsg');
+
+    if (entries.length === 0) {
+      tbody.innerHTML    = '';
+      emptyState.hidden  = false;
+      emptyMsg.textContent = allEntries.length === 0
+        ? 'No classes yet. Click "+ Add Class" to create one.'
+        : 'No classes match your filter.';
+      return;
+    }
+    emptyState.hidden = true;
+
+    tbody.innerHTML = entries.map(e => `
+      <tr>
+        <td><span class="day-badge ${dayClass(e.day)}">${escHtml(e.day)}</span></td>
+        <td class="time-cell">${escHtml(e.start)} – ${escHtml(e.end)}</td>
+        <td><strong>${escHtml(e.subject)}</strong></td>
+        <td>${escHtml(e.teacher)}</td>
+        <td>${escHtml(e.room) || '<span class="text-muted">—</span>'}</td>
+        ${isAdmin ? `
+        <td class="action-cell">
+          <button class="btn btn-ghost btn-sm edit-btn"   data-id="${e.id}" aria-label="Edit ${escHtml(e.subject)}">Edit</button>
+          <button class="btn btn-danger btn-sm delete-btn" data-id="${e.id}" aria-label="Delete ${escHtml(e.subject)}">Delete</button>
+        </td>` : ''}
+      </tr>`).join('');
+
+    // Attach action listeners
+    document.querySelectorAll('.edit-btn').forEach(btn =>
+      btn.addEventListener('click', () => openModal(btn.dataset.id))
+    );
+    document.querySelectorAll('.delete-btn').forEach(btn =>
+      btn.addEventListener('click', () => confirmDelete(btn.dataset.id, btn))
+    );
+  }
+
+  // ── Load data ─────────────────────────────────────────────────────────────
+  async function loadEntries() {
+    allEntries = await TimetableAPI.getTimetable();
+    render();
+  }
+
+  // ── Delete ────────────────────────────────────────────────────────────────
+  async function confirmDelete(id, btn) {
+    if (!confirm('Delete this class? This cannot be undone.')) return;
+    btn.disabled = true;
+    await TimetableAPI.deleteEntry(id);
+    allEntries = allEntries.filter(e => String(e.id) !== String(id));
+    render();
+    toast('Class deleted.', 'info');
+  }
+
+  // ── Modal ─────────────────────────────────────────────────────────────────
+  const modalOverlay = document.getElementById('modalOverlay');
+  const entryForm    = document.getElementById('entryForm');
+
+  function openModal(id) {
+    document.getElementById('formAlert').className = 'alert alert-error';
+    document.getElementById('modalTitle').textContent = id ? 'Edit Class' : 'Add Class';
+
+    if (id) {
+      const e = allEntries.find(x => String(x.id) === String(id));
+      if (!e) return;
+      document.getElementById('entryId').value  = e.id;
+      document.getElementById('fSubject').value = e.subject;
+      document.getElementById('fTeacher').value = e.teacher;
+      document.getElementById('fDay').value     = e.day;
+      document.getElementById('fStart').value   = e.start;
+      document.getElementById('fEnd').value     = e.end;
+      document.getElementById('fRoom').value    = e.room || '';
+    } else {
+      entryForm.reset();
+      document.getElementById('entryId').value = '';
+    }
+
+    modalOverlay.classList.add('open');
+    document.getElementById('fSubject').focus();
+  }
+
+  function closeModal() {
+    modalOverlay.classList.remove('open');
+  }
+
+  document.getElementById('addBtn').addEventListener('click', () => openModal(null));
+  document.getElementById('cancelBtn').addEventListener('click', closeModal);
+  modalOverlay.addEventListener('click', (e) => {
+    if (e.target === modalOverlay) closeModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
+  });
+
+  // ── Save (add / edit) ─────────────────────────────────────────────────────
+  entryForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formAlert = document.getElementById('formAlert');
+    formAlert.className = 'alert alert-error';
+
+    const id      = document.getElementById('entryId').value;
+    const subject = document.getElementById('fSubject').value.trim();
+    const teacher = document.getElementById('fTeacher').value.trim();
+    const day     = document.getElementById('fDay').value;
+    const start   = document.getElementById('fStart').value;
+    const end     = document.getElementById('fEnd').value;
+    const room    = document.getElementById('fRoom').value.trim();
+
+    if (!subject || !teacher || !start || !end) {
+      formAlert.textContent = 'Subject, teacher, start time and end time are required.';
+      formAlert.className = 'alert alert-error show';
+      return;
+    }
+    if (start >= end) {
+      formAlert.textContent = 'End time must be after start time.';
+      formAlert.className = 'alert alert-error show';
+      return;
+    }
+
+    const saveBtn = document.getElementById('saveBtn');
+    saveBtn.classList.add('loading'); saveBtn.disabled = true;
+
+    const entry = { subject, teacher, day, start, end, room };
+
+    if (id) {
+      const updated = await TimetableAPI.updateEntry(id, entry);
+      const idx = allEntries.findIndex(x => String(x.id) === String(id));
+      if (idx > -1) allEntries[idx] = { ...allEntries[idx], ...updated };
+      toast('Class updated.', 'success');
+    } else {
+      const created = await TimetableAPI.addEntry(entry);
+      allEntries.push(created);
+      toast('Class added.', 'success');
+    }
+
+    saveBtn.classList.remove('loading'); saveBtn.disabled = false;
+    closeModal();
+    render();
+  });
+
+  // ── Filters ───────────────────────────────────────────────────────────────
+  document.getElementById('filterDay').addEventListener('change', render);
+  document.getElementById('filterSearch').addEventListener('input', render);
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+  loadEntries();
+</script>
+</body>
+</html>

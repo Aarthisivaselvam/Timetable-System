@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Timetable System</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ── Top bar ── -->
+  <header class="topbar">
+    <div class="brand">📚 Timetable System</div>
+    <button class="nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-expanded="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <line x1="3" y1="6"  x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <nav class="topnav" id="topnav" aria-label="Main navigation">
+      <a href="dashboard.html" class="active">Dashboard</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="#" id="logoutBtn">Logout</a>
+    </nav>
+  </header>
+
+  <!-- ── Page content ── -->
+  <main class="content" id="mainContent" aria-label="Dashboard">
+
+    <!-- Welcome banner -->
+    <div class="welcome-card">
+      <h2>Welcome, <span id="welcomeName">…</span> 👋</h2>
+      <p id="welcomeRole"></p>
+    </div>
+
+    <!-- Stats -->
+    <section class="stats-grid" aria-label="Statistics">
+      <div class="stat-card">
+        <h3 id="statClasses">—</h3>
+        <p>Total Classes</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="statTeachers">—</h3>
+        <p>Teachers</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="statSubjects">—</h3>
+        <p>Subjects</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="statToday">—</h3>
+        <p>Classes Today</p>
+      </div>
+    </section>
+
+    <!-- Today's schedule -->
+    <section class="panel">
+      <div class="panel-header">
+        <h3 id="todayHeading">Today's Schedule</h3>
+        <a href="timetable.html" class="btn btn-ghost btn-sm">View Full Timetable →</a>
+      </div>
+      <div id="todaySchedule" class="schedule-list">
+        <div class="empty-state">
+          <div class="empty-icon">📭</div>
+          <p>Loading schedule…</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Add (admin only) -->
+    <section class="panel" id="adminPanel" hidden>
+      <div class="panel-header">
+        <h3>Quick Add Class</h3>
+        <a href="timetable.html" class="btn btn-ghost btn-sm">Manage All →</a>
+      </div>
+      <div id="qaAlert" class="alert alert-error" role="alert" aria-live="polite"></div>
+      <form id="quickAddForm" class="inline-form" novalidate>
+        <div class="form-group">
+          <label for="qaSubject">Subject</label>
+          <input type="text" id="qaSubject" placeholder="e.g. Mathematics" required>
+        </div>
+        <div class="form-group">
+          <label for="qaTeacher">Teacher</label>
+          <input type="text" id="qaTeacher" placeholder="e.g. Mr. Sharma" required>
+        </div>
+        <div class="form-group">
+          <label for="qaDay">Day</label>
+          <select id="qaDay">
+            <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+            <option>Thursday</option><option>Friday</option><option>Saturday</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="qaStart">Start</label>
+          <input type="time" id="qaStart" required>
+        </div>
+        <div class="form-group">
+          <label for="qaEnd">End</label>
+          <input type="time" id="qaEnd" required>
+        </div>
+        <div class="form-group">
+          <label for="qaRoom">Room</label>
+          <input type="text" id="qaRoom" placeholder="e.g. 101">
+        </div>
+        <button type="submit" class="btn btn-primary" id="qaBtn">
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span class="btn-label">Add Class</span>
+        </button>
+      </form>
+    </section>
+
+  </main>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+<script src="script.js"></script>
+<script>
+  // ── Auth guard ────────────────────────────────────────────────────────────
+  const user = TimetableAPI.getCurrentUser();
+  if (!user) { window.location.replace('login.html'); }
+
+  // ── Toast helper ──────────────────────────────────────────────────────────
+  function toast(msg, type = 'info') {
+    const tc = document.getElementById('toastContainer');
+    const t  = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = msg;
+    tc.appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  // ── Mobile nav toggle ─────────────────────────────────────────────────────
+  const navToggle = document.getElementById('navToggle');
+  const topnav    = document.getElementById('topnav');
+  navToggle.addEventListener('click', () => {
+    const open = topnav.classList.toggle('open');
+    navToggle.setAttribute('aria-expanded', String(open));
+  });
+
+  // ── Logout ────────────────────────────────────────────────────────────────
+  document.getElementById('logoutBtn').addEventListener('click', (e) => {
+    e.preventDefault();
+    TimetableAPI.logout();
+    window.location.href = 'login.html';
+  });
+
+  // ── Init dashboard ────────────────────────────────────────────────────────
+  (async function init() {
+    // Welcome banner
+    document.getElementById('welcomeName').textContent = user.name || user.username;
+    const roleLabel = { admin: 'Administrator', teacher: 'Teacher', student: 'Student' };
+    document.getElementById('welcomeRole').textContent =
+      'Logged in as ' + (roleLabel[user.userType] || user.userType);
+
+    // Show admin panel
+    if (user.userType === 'admin') {
+      document.getElementById('adminPanel').hidden = false;
+    }
+
+    // Load timetable data
+    const entries = await TimetableAPI.getTimetable();
+
+    // Stats
+    const teacherSet = new Set(entries.map(e => e.teacher));
+    const subjectSet = new Set(entries.map(e => e.subject));
+    const todayName  = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+    const todayEntries = entries
+      .filter(e => e.day === todayName)
+      .sort((a, b) => a.start.localeCompare(b.start));
+
+    document.getElementById('statClasses').textContent  = entries.length;
+    document.getElementById('statTeachers').textContent = teacherSet.size;
+    document.getElementById('statSubjects').textContent = subjectSet.size;
+    document.getElementById('statToday').textContent    = todayEntries.length;
+
+    // Today's heading
+    document.getElementById('todayHeading').textContent =
+      `${todayName}'s Schedule`;
+
+    // Today's schedule
+    const scheduleDiv = document.getElementById('todaySchedule');
+    if (todayEntries.length === 0) {
+      scheduleDiv.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">🏖️</div>
+          <p>No classes scheduled for ${todayName}.</p>
+          <a href="timetable.html" class="btn btn-ghost btn-sm">Browse Full Timetable</a>
+        </div>`;
+    } else {
+      scheduleDiv.innerHTML = todayEntries.map(e => `
+        <div class="schedule-item">
+          <div class="time-block">${e.start} – ${e.end}</div>
+          <div class="info-block">
+            <strong>${escHtml(e.subject)}</strong>
+            <span>${escHtml(e.teacher)}${e.room ? ' &bull; Room ' + escHtml(e.room) : ''}</span>
+          </div>
+        </div>`).join('');
+    }
+
+    // Quick Add handler
+    document.getElementById('quickAddForm')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const qaAlert = document.getElementById('qaAlert');
+      qaAlert.className = 'alert alert-error';
+
+      const start = document.getElementById('qaStart').value;
+      const end   = document.getElementById('qaEnd').value;
+      if (start && end && start >= end) {
+        qaAlert.textContent = 'End time must be after start time.';
+        qaAlert.className = 'alert alert-error show';
+        return;
+      }
+
+      const btn   = document.getElementById('qaBtn');
+      btn.classList.add('loading'); btn.disabled = true;
+
+      await TimetableAPI.addEntry({
+        subject: document.getElementById('qaSubject').value.trim(),
+        teacher: document.getElementById('qaTeacher').value.trim(),
+        day:     document.getElementById('qaDay').value,
+        start, end,
+        room:    document.getElementById('qaRoom').value.trim()
+      });
+
+      btn.classList.remove('loading'); btn.disabled = false;
+      document.getElementById('quickAddForm').reset();
+      toast('Class added successfully!', 'success');
+
+      // Refresh stats silently
+      const fresh = await TimetableAPI.getTimetable();
+      document.getElementById('statClasses').textContent = fresh.length;
+    });
+  })();
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>

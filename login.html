@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — Timetable System</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="login-page">
+  <div class="login-card">
+
+    <div class="brand">📚 Timetable System</div>
+    <p class="subtitle">Sign in to manage your schedule</p>
+
+    <!-- Tab switcher -->
+    <div class="auth-tabs" role="tablist">
+      <button class="auth-tab active" id="tabLogin"  role="tab" aria-selected="true"  aria-controls="panelLogin">Log In</button>
+      <button class="auth-tab"        id="tabSignup" role="tab" aria-selected="false" aria-controls="panelSignup">Sign Up</button>
+    </div>
+
+    <!-- ===== LOGIN PANEL ===== -->
+    <div id="panelLogin" role="tabpanel" aria-labelledby="tabLogin">
+      <div id="loginAlert" class="alert alert-error" role="alert" aria-live="polite"></div>
+
+      <form id="loginForm" novalidate>
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username"
+                 autocomplete="username" required placeholder="e.g. admin">
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password"
+                 autocomplete="current-password" required placeholder="••••••••">
+        </div>
+
+        <div class="form-group">
+          <label for="userType">Login as</label>
+          <select id="userType" name="userType">
+            <option value="admin">Admin</option>
+            <option value="teacher">Teacher</option>
+            <option value="student" selected>Student</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full" id="loginBtn">
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span class="btn-label">Log In</span>
+        </button>
+      </form>
+
+      <!-- Demo credentials -->
+      <div class="demo-box" aria-label="Demo credentials">
+        <strong>Demo credentials</strong>
+        Admin &nbsp;&rarr;&nbsp; <code>admin / admin123</code> &nbsp;(role: Admin)<br>
+        Teacher &rarr;&nbsp; <code>teacher / teacher123</code> &nbsp;(role: Teacher)<br>
+        Student &rarr;&nbsp; <code>student / student123</code> &nbsp;(role: Student)
+      </div>
+    </div><!-- /panelLogin -->
+
+    <!-- ===== SIGN-UP PANEL ===== -->
+    <div id="panelSignup" role="tabpanel" aria-labelledby="tabSignup" hidden>
+      <div id="signupAlert" class="alert" role="alert" aria-live="polite"></div>
+
+      <form id="signupForm" novalidate>
+        <div class="form-group">
+          <label for="suName">Full Name</label>
+          <input type="text" id="suName" name="name"
+                 autocomplete="name" required placeholder="Your full name">
+        </div>
+
+        <div class="form-group">
+          <label for="suUsername">Username</label>
+          <input type="text" id="suUsername" name="username"
+                 autocomplete="username" required placeholder="Choose a username">
+        </div>
+
+        <div class="form-group">
+          <label for="suPassword">Password <span style="font-weight:400;text-transform:none;">(min 6 chars)</span></label>
+          <input type="password" id="suPassword" name="password"
+                 autocomplete="new-password" required minlength="6" placeholder="••••••••">
+        </div>
+
+        <div class="form-group">
+          <label for="suType">Account type</label>
+          <select id="suType" name="userType">
+            <option value="teacher">Teacher</option>
+            <option value="student" selected>Student</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full" id="signupBtn">
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span class="btn-label">Create Account</span>
+        </button>
+      </form>
+    </div><!-- /panelSignup -->
+
+  </div><!-- /login-card -->
+</div><!-- /login-page -->
+
+<script src="script.js"></script>
+<script>
+  // ── Redirect if already logged in ──────────────────────────────────────────
+  if (TimetableAPI.getCurrentUser()) {
+    window.location.replace('dashboard.html');
+  }
+
+  // ── Tab switching ──────────────────────────────────────────────────────────
+  const tabLogin   = document.getElementById('tabLogin');
+  const tabSignup  = document.getElementById('tabSignup');
+  const panelLogin  = document.getElementById('panelLogin');
+  const panelSignup = document.getElementById('panelSignup');
+
+  function activateTab(tab) {
+    const isLogin = tab === 'login';
+    tabLogin.classList.toggle('active', isLogin);
+    tabSignup.classList.toggle('active', !isLogin);
+    tabLogin.setAttribute('aria-selected', String(isLogin));
+    tabSignup.setAttribute('aria-selected', String(!isLogin));
+    panelLogin.hidden  =  !isLogin;
+    panelSignup.hidden = isLogin;
+  }
+
+  tabLogin.addEventListener('click',  () => activateTab('login'));
+  tabSignup.addEventListener('click', () => activateTab('signup'));
+
+  // ── Helper: show / hide alert ──────────────────────────────────────────────
+  function showAlert(id, message, type = 'error') {
+    const el = document.getElementById(id);
+    el.textContent = message;
+    el.className = `alert alert-${type} show`;
+  }
+  function hideAlert(id) {
+    const el = document.getElementById(id);
+    el.className = 'alert alert-error';
+    el.textContent = '';
+  }
+
+  // ── Helper: button loading state ──────────────────────────────────────────
+  function setLoading(btn, on) {
+    btn.classList.toggle('loading', on);
+    btn.disabled = on;
+  }
+
+  // ── LOGIN ──────────────────────────────────────────────────────────────────
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert('loginAlert');
+
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    const userType = document.getElementById('userType').value;
+    const btn      = document.getElementById('loginBtn');
+
+    if (!username || !password) {
+      showAlert('loginAlert', 'Please enter your username and password.');
+      return;
+    }
+
+    setLoading(btn, true);
+    const result = await TimetableAPI.login(username, password, userType);
+    setLoading(btn, false);
+
+    if (result.success) {
+      window.location.href = 'dashboard.html';
+    } else {
+      showAlert('loginAlert', result.message || 'Login failed. Please try again.');
+      document.getElementById('password').value = '';
+      document.getElementById('password').focus();
+    }
+  });
+
+  // ── SIGN UP ────────────────────────────────────────────────────────────────
+  document.getElementById('signupForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert('signupAlert');
+
+    const name     = document.getElementById('suName').value.trim();
+    const username = document.getElementById('suUsername').value.trim();
+    const password = document.getElementById('suPassword').value;
+    const userType = document.getElementById('suType').value;
+    const btn      = document.getElementById('signupBtn');
+
+    if (password.length < 6) {
+      showAlert('signupAlert', 'Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoading(btn, true);
+    const result = await TimetableAPI.signup(name, username, password, userType);
+    setLoading(btn, false);
+
+    if (result.success) {
+      showAlert('signupAlert', 'Account created! You can now log in.', 'success');
+      document.getElementById('signupForm').reset();
+      setTimeout(() => activateTab('login'), 1500);
+    } else {
+      showAlert('signupAlert', result.message || 'Signup failed. Please try again.');
+    }
+  });
+</script>
+</body>
+</html>
