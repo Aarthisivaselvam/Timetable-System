@@ -13,7 +13,7 @@ Runs fully in the browser using `localStorage` — no server required for the li
 |---------|-----------|--------------|
 | Admin   | `admin`   | `admin123`   |
 | Teacher | `teacher` | `teacher123` |
-| Student | `student` | `student123` |
+| Student | `sri` | `student123` |
 
 Admins can add, edit, and delete classes. Teachers and students can view the timetable.
 
@@ -110,7 +110,7 @@ Timetable-System/
     ├── seed.js         # Seeds demo users with bcrypt hashes
     └── package.json
 ```
-  srinath
+
 ---
 
 ## Tech stack
